@@ -212,9 +212,9 @@ function groundmatrix(nwt)::Vector{BitMatrix}
     return gmat
 end
 
-function floatingforest(nwt)::SimpleGraph
+function floatingforest(nwt)::Graph{Undirected}
     ng = length(unique(vcat(f_ground_sequence(nwt)...)))
-    graph = SimpleGraph(ng)
+    graph = Graph{Undirected}(ng)
 
     vss = Vector{Int}[]
     for (g, T) in nwt.T
@@ -297,7 +297,7 @@ function forget_edges(in_nwt::NWT, out_cc::CellComplex, Emap::Vector{Int}, Fmap:
 
     removed_i = setdiff(1:in_cc.k, getproperty.(in_cc.E[Emap], :i))
     removed_matrix = reduce((m1, m2) -> m1 .|| m2, gmat[removed_i]; init=falses(size(gmat[1])))
-    removed_components = connected_components(SimpleGraph(removed_matrix))
+    removed_components = connected_components(Graph{Undirected}(removed_matrix))
     removed_map = Dict{Int,Int}()
     for (i, c) in enumerate(removed_components)
         for g in c
@@ -428,9 +428,9 @@ end
 function curve_type(nwt::NWT)::Tuple{Tuple{Bool,Vector{Bool}},Vector{Int}}
     tm = totalmatrix(nwt)
 
-    vss = length(tm) > 2 ? connected_components(SimpleGraph(max.(tm[2:end-1]...))) : Vector{Int}[]
-    lc_g, lc_vmap = my_merge_vertices_list(SimpleGraph(tm[end]), vss)
-    l_g, l_vmap = my_merge_vertices_list(SimpleGraph(tm[1]), vss)
+    vss = length(tm) > 2 ? connected_components(Graph{Undirected}(max.(tm[2:end-1]...))) : Vector{Int}[]
+    lc_g, lc_vmap = my_merge_vertices_list(Graph{Undirected}(tm[end]), vss)
+    l_g, l_vmap = my_merge_vertices_list(Graph{Undirected}(tm[1]), vss)
     @assert(lc_vmap == l_vmap)
 
     c_g, c_vmap = my_merge_vertices_list(lc_g, connected_components(l_g))

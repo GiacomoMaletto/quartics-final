@@ -49,8 +49,8 @@ end
 
 # the root is always the first vertex
 # ChatGPT-generated, some alterations by me
-function dyck_to_rtgraph(w::Vector{Bool})::Tuple{SimpleGraph,Int}
-    g = SimpleGraph(1)
+function dyck_to_rtgraph(w::Vector{Bool})::Tuple{Graph{Undirected},Int}
+    g = Graph{Undirected}(1)
     stack = Int[1]
 
     for b in w
@@ -70,7 +70,7 @@ function dyck_to_rtgraph(w::Vector{Bool})::Tuple{SimpleGraph,Int}
 end
 
 # ChatGPT-generated, some alterations by me
-function rtgraph_to_dyck((g, r)::Tuple{SimpleGraph,Int})::Vector{Bool}
+function rtgraph_to_dyck((g, r)::Tuple{Graph{Undirected},Int})::Vector{Bool}
     D = Bool[]
 
     for w in neighbors(g, r)
@@ -79,7 +79,7 @@ function rtgraph_to_dyck((g, r)::Tuple{SimpleGraph,Int})::Vector{Bool}
 
     return forest_to_dyck(dyck_to_forest(D))
 end
-function _dfs_dyck!(D::Vector{Bool}, g::SimpleGraph, v::Int, parent::Int)
+function _dfs_dyck!(D::Vector{Bool}, g::Graph{Undirected}, v::Int, parent::Int)
     push!(D, true)   # open parenthesis
 
     for w in neighbors(g, v)
@@ -217,7 +217,7 @@ function all_dyck_words(n::Integer)::Vector{Vector{Bool}}
     return out
 end
 
-function rtgraph_to_rt((g, r)::Tuple{SimpleGraph,Int}, p::Int=0)
+function rtgraph_to_rt((g, r)::Tuple{Graph{Undirected},Int}, p::Int=0)
     ngbs = setdiff(neighbors(g, r), p)
     return (r, Any[rtgraph_to_rt((g, n), r) for n in ngbs])
 end
@@ -284,14 +284,14 @@ function rtree_nonisomorphic_embeddings(bigw::Vector{Bool}, smallw::Vector{Bool}
     nosymms = subg_verts[subgs]
     return nosymms
     # println("nosymms: ", nosymms)
-    # diffs = SimpleGraph[]
+    # diffs = Graph{Undirected}[]
     # for ns in nosymms
     #     push!(diffs, difference(bigg, my_induced_subgraph(bigg, ns)))
     # end
     # return diffs
 end
 
-function rtgraph_depth((g, r)::Tuple{SimpleGraph,Int}, p::Int=0)
+function rtgraph_depth((g, r)::Tuple{Graph{Undirected},Int}, p::Int=0)
     ngbs = setdiff(neighbors(g, r), p)
     if isempty(ngbs)
         return 0
@@ -300,7 +300,7 @@ function rtgraph_depth((g, r)::Tuple{SimpleGraph,Int}, p::Int=0)
     end
 end
 
-function rtgraph_diameter((g, r)::Tuple{SimpleGraph,Int}, p::Int=0)
+function rtgraph_diameter((g, r)::Tuple{Graph{Undirected},Int}, p::Int=0)
     ngbs = setdiff(neighbors(g, r), p)
     if isempty(ngbs)
         return 0
@@ -312,7 +312,7 @@ function rtgraph_diameter((g, r)::Tuple{SimpleGraph,Int}, p::Int=0)
     end
 end
 
-# function rtgraph_split((g, r)::Tuple{SimpleGraph,Int})::Vector{Tuple{SimpleGraph,Int}}
+# function rtgraph_split((g, r)::Tuple{Graph{Undirected},Int})::Vector{Tuple{Graph{Undirected},Int}}
 
 # end
 

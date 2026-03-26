@@ -1,5 +1,5 @@
 using Test
-using Graphs
+using Oscar
 using LinearAlgebra: I
 using JSON3, CodecZlib
 using DataStructures: counter
@@ -603,8 +603,12 @@ function is_bezout_order_zero(nwt::NWT, D::Vector{Int})
     return all([!isempty(v) for v in linedistance_matrix(nwt, D)])
 end
 
-function is_bezout_order_one(nwt::NWT, D::Vector{Int})
-    if !is_bezout_order_zero(nwt, D)
+function is_bezout_order_n(nwt::NWT, D::Vector{Int}, n::Int)
+    if n == 0
+        return is_bezout_order_zero(nwt, D)
+    end
+
+    if !is_bezout_order_n(nwt, D, n - 1)
         return false
     end
 
@@ -633,7 +637,7 @@ function is_bezout_order_one(nwt::NWT, D::Vector{Int})
 
                     for path in paths
                         for refined_nwt in add_line(gcc, path)
-                            if is_bezout_order_zero(refined_nwt, [D; 1])
+                            if is_bezout_order_n(refined_nwt, [D; 1], n - 1)
                                 setdiff!(dps, [(lv[f1][1], lv[f2][1]) for (f1, f2) in distinct_pairs(path)])
                                 @goto boo_ok
                             end
@@ -687,8 +691,10 @@ function all_n(cc::CellComplex, D::Vector{Int})::Vector{Vector{Int}}
                 end
             end
             push!(result, n_e)
+            println("succeeded")
 
             @label next_n_ie
+            println("failed")
         end
     end
 

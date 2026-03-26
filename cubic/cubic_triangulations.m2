@@ -8,7 +8,7 @@ at = topcomAllTriangulations(A);
 atht = new MutableHashTable;
 
 for i from 0 to #at-1 do (
-    atht#(at_i//sort/sort) = true;
+    atht#(at_i / sort // sort) = true;
 );
 
 symmetries = {

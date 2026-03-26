@@ -1,4 +1,4 @@
-using Graphs
+using Oscar
 using Test
 
 function my_union(g::SimpleGraph, h::SimpleGraph)

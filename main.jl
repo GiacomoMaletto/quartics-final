@@ -4,6 +4,7 @@ using LinearAlgebra: I
 using JSON3, CodecZlib
 using DataStructures: counter
 using Combinatorics: multiset_combinations
+using Oscar: GF, ZZ, solve, zero_matrix, matrix, kernel, nrows, ncols, lift, ZZMatrix, FqMatrix
 
 include("dyck.jl")
 include("my_graphs.jl")
@@ -664,36 +665,143 @@ function nonneg_sum(N, n)
     return result
 end
 
-function all_n(cc::CellComplex, D::Vector{Int})::Vector{Vector{Int}}
-    result = []
+# function all_n(cc::CellComplex, D::Vector{Int})::Vector{Vector{Int}}
+#     result = []
 
-    ie = [Int[] for _ in 1:cc.k]
+#     ie = [Int[] for _ in 1:cc.k]
+#     for (e, E) in enumerate(cc.E)
+#         push!(ie[E.i], e)
+#     end
+
+#     for n_i in product1d([(d*D[end]):(-2):0 for d in D[1:end-1]]...)
+#         for n_ie in product1d([nonneg_sum(n_i[i], length(ie[i])) for i in 1:cc.k]...)
+#             n_e = [0 for _ in eachindex(cc.E)]
+#             for i in 1:cc.k
+#                 for (e, n) in zip(ie[i], n_ie[i])
+#                     n_e[e] = n
+#                 end
+#             end
+#             for (f, F) in enumerate(cc.F)
+#                 n_f = sum([n_e[e] for (s, e) in F])
+#                 if n_f % 2 != 0
+#                     @goto next_n_ie
+#                 end
+#             end
+#             push!(result, n_e)
+
+#             @label next_n_ie
+#         end
+#     end
+
+#     return result
+# end
+
+function allvecs(n::Int)::FqMatrix
+    if n == 1
+        return matrix(GF(2).([0, 1]))
+    else
+        av = allvecs(n - 1)
+        return vcat(
+            hcat(av, matrix(fill(GF(2)(0), nrows(av)))),
+            hcat(av, matrix(fill(GF(2)(1), nrows(av)))))
+    end
+end
+
+# claude
+function bounded_compositions(n::Int, m::Int)
+    results = Vector{NTuple{m,Int}}()
+    buf = zeros(Int, m)
+
+    function recurse!(pos::Int, remaining::Int)
+        if pos == m
+            push!(results, ntuple(i -> buf[i], m))
+            return
+        end
+        for v in 0:remaining
+            buf[pos+1] = v
+            recurse!(pos + 1, remaining - v)
+        end
+    end
+
+    recurse!(0, n)
+    return results
+end
+
+function all_n(cc::CellComplex, D::Vector{Int}, d_new::Int; return_nf::Bool=false)
+    nE = length(cc.E)
+    nF = length(cc.F)
+    k = length(D)
+    @assert(k == cc.k)
+
+    A = zero_matrix(GF(2), k + nF, nE)
+    for (e, E) in enumerate(cc.E)
+        A[E.i, e] = 1
+    end
+    for (f, F) in enumerate(cc.F)
+        for (s, e) in F
+            A[k+f, e] += 1
+        end
+    end
+
+    b = zero_matrix(GF(2), k + nF, 1)
+    for i in 1:k
+        b[i] = d_new * D[i]
+    end
+
+    s = solve(A, b, side=:right)
+    ker = kernel(A, side=:right)
+    alln_mod2 = map(x -> lift(ZZ, x), allvecs(ncols(ker)) * transpose(ker) .+ transpose(s))
+
+    imat = zero_matrix(ZZ, k, nE)
+    for (e, E) in enumerate(cc.E)
+        imat[E.i, e] = 1
+    end
+
+    ie = [Int[] for _ in 1:k]
     for (e, E) in enumerate(cc.E)
         push!(ie[E.i], e)
     end
 
-    for n_i in product1d([(d*D[end]):(-2):0 for d in D[1:end-1]]...)
-        for n_ie in product1d([nonneg_sum(n_i[i], length(ie[i])) for i in 1:cc.k]...)
-            n_e = [0 for _ in eachindex(cc.E)]
-            for i in 1:cc.k
-                for (e, n) in zip(ie[i], n_ie[i])
-                    n_e[e] = n
-                end
-            end
-            for (f, F) in enumerate(cc.F)
-                n_f = sum([n_e[e] for (s, e) in F])
-                if n_f % 2 != 0
-                    @goto next_n_ie
-                end
-            end
-            push!(result, n_e)
+    ilength = length.(ie)
 
-            @label next_n_ie
+    fMat = zeros(Int, nF, nE)
+    for (f, F) in enumerate(cc.F)
+        for (s, e) in F
+            fMat[f, e] += 1
         end
     end
 
-    return result
+    allni0 = alln_mod2 * transpose(imat)
+
+    result = Vector{Int}[]
+    result_nf = Vector{Int}[]
+
+    for (n_mod2, ni0) in zip(eachrow(alln_mod2), eachrow(allni0))
+        m_max = [div(d_new * D[i] - ni0[i], 2) for i in 1:k]
+        if !all(m_max .>= 0)
+            continue
+        end
+        for im in product1d([bounded_compositions(Int(m_max[i]), ilength[i]) for i in 1:k]...)
+            n_e = [0 for _ in 1:nE]
+            for i in 1:k
+                for (e, m) in zip(ie[i], im[i])
+                    n_e[e] = 2 * m + n_mod2[e]
+                end
+            end
+            push!(result, n_e)
+            if return_nf
+                push!(result_nf, fMat * n_e)
+            end
+        end
+    end
+
+    if !return_nf
+        return result
+    else
+        return result, result_nf
+    end
 end
+
 
 function _d6(i::Int, j::Int)::Tuple{Bool,Vector{Bool}}
     if j == 0
@@ -800,7 +908,7 @@ end
 function all_floatless_bezout_zero(cc::CellComplex, D::Vector{Int})::Vector{NWT}
     result = []
 
-    for n in all_n(cc, D)
+    for n in all_n(cc, D[1:end-1], D[end])
         n_f = [sum([n[e] for (s, e) in F]) for F in cc.F]
         for W in product1d([all_dyck_words(div(n_f[f], 2)) for f in eachindex(cc.F)]...)
             nwt0 = NWT(cc, n, [W...], [])

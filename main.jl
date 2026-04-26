@@ -425,7 +425,7 @@ end
 # given a nwt on a projective CellComplex, return the topological type of the curve (b, T)
 # where b==true iff there is a pseudoline, and T is the rooted tree representing the regions of the curve,
 # where the root is the unique region whose interior of the closure is nonorientable
-function curve_type(nwt::NWT)::Tuple{Tuple{Bool,Vector{Bool}},Vector{Int}}
+function curve_type(nwt::NWT; with_vmap=false)
     tm = totalmatrix(nwt)
 
     vss = length(tm) > 2 ? connected_components(SimpleGraph(max.(tm[2:end-1]...))) : Vector{Int}[]
@@ -441,11 +441,19 @@ function curve_type(nwt::NWT)::Tuple{Tuple{Bool,Vector{Bool}},Vector{Int}}
         (length(c_ext) == 1) || error("There should be a unique self-loop in the odd case")
         rem_edge!(c_g, c_ext[1], c_ext[1])
         w, wmap = rt_to_dyck(sort_rt(rtgraph_to_rt((c_g, c_ext[1]))))
-        return (true, w), [wmap[v] for v in c_vmap[lc_vmap[axes(tm[1], 1)]]]
+        if with_vmap
+            return (true, w), [wmap[v] for v in c_vmap[lc_vmap[axes(tm[1], 1)]]]
+        else
+            return (true, w)
+        end
     else
         (length(c_ext) == 0) || error("There should be no self-loops in the even case")
         w, wmap = rt_to_dyck(sort_rt(rtgraph_to_rt((c_g, only(unique(c_vmap[l_ext]))))))
-        return (false, w), [wmap[v] for v in c_vmap[lc_vmap[axes(tm[1], 1)]]]
+        if with_vmap
+            return (false, w), [wmap[v] for v in c_vmap[lc_vmap[axes(tm[1], 1)]]]
+        else
+            return (false, w)
+        end
     end
 end
 
@@ -475,7 +483,7 @@ function add_line(incc::CellComplex, fp::Vector{Int})::Vector{NWT}
 
         for Ws in product1d(fW...)
             nwt = NWT(incc, n, [Ws...], [])
-            if curve_type(nwt)[1] == (true, [])
+            if curve_type(nwt) == (true, [])
                 push!(result, nwt)
             end
         end
@@ -749,7 +757,7 @@ function all_nonnested_floating(nwt::NWT, D::Vector{Int})
 
     ld = [minimum(last.(v)) for v in linedistance_matrix(nwt, D)]
     N = size(ld, 1)
-    _, ct_vmap = curve_type(nwt)
+    _, ct_vmap = curve_type(nwt; with_vmap=true)
     d = D[end]
     maxevenovals = div(d^2 - 3d + 4, 2) - ((d % 2 == 0) ? 0 : 1)
     maxmissingovals = maxevenovals - (length(unique(ct_vmap)) - 1)
@@ -807,7 +815,7 @@ function all_floatless_bezout_zero(cc::CellComplex, D::Vector{Int})::Vector{NWT}
 
             @assert(is_bezout_basic(nwt0, D))
 
-            ct, _ = curve_type(nwt0)
+            ct = curve_type(nwt0)
 
             if !(ct in curve_type_list[D[end]])
                 continue
@@ -915,7 +923,7 @@ function viro_patchworking!(
 
         pr_nwt = NWT(lines_xyz, pr_n, pr_W, pr_T)
         if !haskey(dict_nwt, pr_nwt)
-            for symm in symmetries(pr_nwt)
+            for symm in symmetries_xyz(pr_nwt)
                 dict_nwt[symm] = (itriang, sign_xyz)
             end
         end
@@ -942,7 +950,7 @@ function symmetry_XyZ(nwt)
         Vector{Tuple{Bool,Int,Int}}[[(0, 3, 1), (0, 3, 2), (0, 3, 3)], [(0, 4, 1), (0, 4, 2), (0, 4, 3)], [(0, 1, 1), (0, 1, 2), (0, 1, 3)], [(0, 2, 1), (0, 2, 2), (0, 2, 3)]])
 end
 
-function symmetries(nwt::NWT)::Vector{NWT}
+function symmetries_xyz(nwt::NWT)::Vector{NWT}
     syms = NWT[nwt]
     syms = [syms; symmetry_yzx.(syms); symmetry_yzx.(symmetry_yzx.(syms))]
     syms = [syms; symmetry_yxz.(syms)]
@@ -951,15 +959,58 @@ function symmetries(nwt::NWT)::Vector{NWT}
     return syms
 end
 
-function symmetries(nwts::Vector{NWT})::Vector{NWT}
-    return unique!(vcat(symmetries.(nwts)...))
-end
-
-function strictsymmetries(nwt::NWT)::Vector{NWT}
+function automorphisms_xyz(nwt::NWT)::Vector{NWT}
     syms = NWT[nwt]
     syms = [syms; symmetry_xYZ.(syms)]
     syms = [syms; symmetry_XyZ.(syms)]
     return syms
+end
+
+function symmetry_xXzZ(nwt)
+    return forget_edges(nwt, lines_xz, [1, 2],
+        Vector{Tuple{Bool,Int,Int}}[[(0, 2, 1), (1, 2, 2)], [(0, 1, 1), (1, 1, 2)]])
+end
+
+function symmetry_XxzZ(nwt)
+    return forget_edges(nwt, lines_xz, [1, 2],
+        Vector{Tuple{Bool,Int,Int}}[[(1, 1, 1), (1, 1, 2)], [(1, 2, 1), (1, 2, 2)]])
+end
+
+function symmetry_zZXx(nwt)
+    return forget_edges(nwt, lines_xz, [2, 1],
+        Vector{Tuple{Bool,Int,Int}}[[(1, 1, 2), (1, 1, 1)], [(1, 2, 2), (1, 2, 1)]])
+end
+
+function symmetries_xz(nwt::NWT)::Vector{NWT}
+    syms = NWT[nwt]
+    syms = [syms; symmetry_zZXx.(syms)]
+    syms = [syms; symmetry_xXzZ.(syms)]
+    syms = [syms; symmetry_XxzZ.(syms)]
+    return syms
+end
+
+function automorphisms_xz(nwt::NWT)::Vector{NWT}
+    syms = NWT[nwt]
+    syms = [syms; symmetry_xXzZ.(syms)]
+    syms = [syms; symmetry_XxzZ.(syms)]
+    return syms
+end
+
+function insert_symmetries(nwts::Vector{NWT}, symm_function)::Vector{NWT}
+    dict = Dict{NWT,Bool}()
+    for nwt in nwts
+        dict[nwt] = true
+    end
+
+    for (nwt, v) in dict
+        if v
+            for symm in setdiff(symm_function(nwt), [nwt])
+                dict[symm] = false
+            end
+        end
+    end
+
+    return [nwt for (nwt, v) in dict]
 end
 
 function remove_symmetries(nwts::Vector{NWT}, symm_function)::Vector{NWT}
@@ -1007,6 +1058,20 @@ function translate_up(nwt::NWT)::NWT
         ],
         nwt_xz.T)
 end
+
+function draw_NWT(nwt::NWT, dir::String; name=nothing)
+    @assert(nwt.cc == lines_xyz)
+    payload = JSON3.write((n=nwt.n, W=nwt.W, T=nwt.T))
+
+    drawdir = joinpath(@__DIR__, "draw")
+
+    if !isnothing(name)
+        run(`$dir $drawdir $payload $name`)
+    else
+        run(`$dir $drawdir $payload`)
+    end
+end
+
 
 ### TESTS ###
 
